@@ -2,6 +2,7 @@ import type { Evento, SiteConfig } from '../types';
 import { resolveTenant, DEFAULT_TENANT } from '../config/tenants';
 import * as hoteleirorp from './hoteleirorp';
 import * as sindrefeicoessuzano from './sindrefeicoessuzano';
+import * as stilasp from './stilasp';
 
 // ---------------------------------------------------------------------------
 // DADOS POR TENANT
@@ -25,6 +26,7 @@ export const TENANT_DATA: Record<string, TenantData> = {
     eventos: sindrefeicoessuzano.EVENTOS,
     siteConfig: sindrefeicoessuzano.SITE_CONFIG,
   },
+  stilasp: { eventos: stilasp.EVENTOS, siteConfig: stilasp.SITE_CONFIG },
 };
 
 // Dados do tenant resolvido (por hostname). Tenant sem dados cadastrados cai

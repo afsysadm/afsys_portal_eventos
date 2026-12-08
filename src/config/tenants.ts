@@ -74,6 +74,28 @@ export const TENANTS: Record<string, TenantConfig> = {
       site: 'sindirefeicoessuzano.org.br',
     },
   },
+
+  stilasp: {
+    slug: 'stilasp',
+    // PLACEHOLDER: confirmar nome curto, região e razão social com o cliente.
+    nomeCurto: 'STILASP',
+    regiao: 'São Paulo e Região',
+    nomeCompleto:
+      'Sindicato dos Trabalhadores na Indústria da Alimentação de São Paulo',
+    logo: '/assets/logo-stilasp.webp',
+    apiBase: 'https://stilasp.gestao.afsys.com.br',
+    // PLACEHOLDER: cores a extrair da logo do sindicato.
+    brand: '#1B4D9B',
+    brandDark: '#133A75',
+    brandSoft: '#E9F0FA',
+    contato: {
+      // PLACEHOLDER: dados de contato a confirmar com o cliente.
+      endereco: 'Endereço do sindicato',
+      telefone: '(11) 0000-0000',
+      email: 'contato@stilasp.org.br',
+      site: 'stilasp.org.br',
+    },
+  },
 };
 
 export const DEFAULT_TENANT = 'hoteleirorp';
@@ -83,6 +105,7 @@ export const DEFAULT_TENANT = 'hoteleirorp';
 export const HOSTNAME_TENANT: Record<string, string> = {
   'hoteleirosrp.afsys.com.br': 'hoteleirorp',
   'sindrefeicoessuzano.afsys.com.br': 'sindrefeicoessuzano',
+  'stilasp.afsys.com.br': 'stilasp',
 };
 
 // Resolve o tenant atual pelo hostname do navegador.

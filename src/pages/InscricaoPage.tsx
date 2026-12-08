@@ -40,7 +40,7 @@ import { ConsultaInscricao } from '../components/inscricao/ConsultaInscricao';
 import { Turnstile } from '../components/inscricao/Turnstile';
 import { TextField, ChoiceField, FileField } from '../components/inscricao/fields';
 
-type Fase = 'form' | 'declined' | 'already' | 'success' | 'consulta';
+type Fase = 'form' | 'declined' | 'ineligible' | 'already' | 'success' | 'consulta';
 type Errors = Record<string, string>;
 
 // Etapas (CPF PRIMEIRO — antes da LGPD e de qualquer dado).
@@ -65,7 +65,8 @@ const ETAPA_CPF = 0;
 function montarEtapas(
   pedeCriancas: boolean,
   sindicalizado: boolean,
-  isentoHolerite: boolean
+  isentoHolerite: boolean,
+  exigeOtp: boolean
 ): { steps: string[]; S: Record<ChaveEtapa, number> } {
   // A ordem desta lista É a ordem do wizard; os índices saem dela, em vez de
   // somas de deslocamento — assim uma etapa condicional a mais não desalinha as
@@ -82,7 +83,9 @@ function montarEtapas(
   }
   if (!isentoHolerite) etapas.push({ chave: 'HOLERITE', rotulo: 'Holerite' });
   etapas.push({ chave: 'REVISAO', rotulo: 'Revisão' });
-  etapas.push({ chave: 'OTP', rotulo: 'Verificação' });
+  // Evento configurado sem código de verificação: a etapa não existe e a
+  // Revisão é quem conclui a inscrição.
+  if (exigeOtp) etapas.push({ chave: 'OTP', rotulo: 'Verificação' });
 
   // Etapa ausente fica em -1: nunca casa com o `step` atual, então não é
   // renderizada, não é validada e não aparece no Stepper.
@@ -133,6 +136,7 @@ const MSG_SUBMIT: Record<string, string> = {
   validacao: 'Alguns dados não passaram na validação. Revise as informações e tente novamente.',
   criancas_invalidas: 'Confira os dados das crianças e tente novamente.',
   otp_nao_validado: 'Confirme o código de verificação para concluir a inscrição.',
+  nao_elegivel: 'Este CPF não atende às regras de participação deste evento.',
   evento_nao_encontrado: 'Evento não encontrado. Verifique o link e tente novamente.',
 };
 
@@ -208,6 +212,20 @@ export function InscricaoPage() {
   const [canaisOtp, setCanaisOtp] = useState<ContatoPreferido[]>(
     rascunho?.canaisOtp ?? CANAIS_OTP_PADRAO
   );
+  // O evento exige código de verificação? Vem da checagem do CPF e monta (ou
+  // não) a etapa de Verificação. Até a checagem responder vale `true`, que é o
+  // comportamento histórico.
+  const [otpObrigatorio, setOtpObrigatorio] = useState(rascunho?.otpObrigatorio !== false);
+  // Mensagem do sindicato para quem não se enquadra na regra de elegibilidade.
+  const [msgNaoElegivel, setMsgNaoElegivel] = useState('');
+  // Turnstile da Revisão: só existe quando o evento dispensa o código, porque
+  // aí é a Revisão que faz o submit (e o token é de uso único).
+  const [revToken, setRevToken] = useState('');
+  const [revResetKey, setRevResetKey] = useState(0);
+  // Horário em que o comprovante foi emitido no aparelho da pessoa. É o relógio
+  // local, não o carimbo do servidor — por isso a tela diz "emitido em".
+  const [emitidoEm, setEmitidoEm] = useState('');
+
   // "Não tenho e-mail": saída para quem não consegue receber o código porque o
   // e-mail é o único canal habilitado. A inscrição é enviada com EMAIL vazio e
   // sem OTP — o backend grava pendente de validação e o sindicato confere.
@@ -274,8 +292,8 @@ export function InscricaoPage() {
 
   const pedeCriancas = evento?.pedeCriancas === true;
   const { steps: STEPS, S } = useMemo(
-    () => montarEtapas(pedeCriancas, sindicalizado, isentoHolerite),
-    [pedeCriancas, sindicalizado, isentoHolerite]
+    () => montarEtapas(pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio),
+    [pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio]
   );
 
   const semCnpj = form.temCnpj === 'Não';
@@ -342,6 +360,7 @@ export function InscricaoPage() {
       sindicalizado,
       isentoHolerite,
       canaisOtp,
+      otpObrigatorio,
       semEmail,
       completando,
       pendProtocolo,
@@ -544,6 +563,15 @@ export function InscricaoPage() {
       setBusy(true);
       try {
         const r = await checarCpf(form.cpf, evento!.slug, cpfToken);
+        // Regra de elegibilidade do evento: encerra aqui, antes de qualquer
+        // coleta. A resposta não traz nome nem contato neste caso.
+        if (r.elegivel === false) {
+          limparRascunho();
+          setMsgNaoElegivel(r.mensagemNaoElegivel || '');
+          setFase('ineligible');
+          window.scrollTo(0, 0);
+          return;
+        }
         if (r.found) {
           // Inscrição completa (INSCRITO) → bloqueia.
           limparRascunho(); // não há wizard a retomar
@@ -559,12 +587,14 @@ export function InscricaoPage() {
           setCompletando(r.pendencia);
           setPendProtocolo(r.protocolo || '');
           aplicarCanais(r.canaisOtp);
+          setOtpObrigatorio(r.otpObrigatorio !== false);
           setForm((f) => ({ ...f, lgpd: true }));
           setStep(r.pendencia === 'cnpj' ? S.EMPRESA : S.HOLERITE);
           window.scrollTo(0, 0);
           return;
         }
         setContatosMasc({ whatsapp: r.whatsappMasc || '', email: r.emailMasc || '' });
+        setOtpObrigatorio(r.otpObrigatorio !== false);
         // Canais habilitados no evento: com um só, ele já vira a preferência e
         // nenhuma escolha é apresentada daqui para a frente.
         aplicarCanais(r.canaisOtp);
@@ -622,10 +652,24 @@ export function InscricaoPage() {
       setStep(S.REVISAO);
       return;
     }
+
+    // Evento sem código de verificação: a Revisão é a última etapa e o botão
+    // envia a inscrição, com o token do Turnstile da própria Revisão.
+    if (step === S.REVISAO && !otpObrigatorio) {
+      if (!revToken) return;
+      await enviar(revToken);
+      return;
+    }
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   }
 
   function voltar() {
+    // Sair da Revisão descarta o desafio em tela: o token é de uso único e
+    // pode ter expirado quando a pessoa voltar.
+    if (step === S.REVISAO && !otpObrigatorio) {
+      setRevToken('');
+      setRevResetKey((k) => k + 1);
+    }
     // Da Verificação a volta é sempre para a Revisão — vale também no modo
     // completar pendência, que não tem passo próprio depois dela.
     if (step === S.OTP) {
@@ -811,6 +855,9 @@ export function InscricaoPage() {
         setFase('already');
       } else {
         setResult(r);
+        setEmitidoEm(
+          new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+        );
         setFase('success');
       }
       window.scrollTo(0, 0);
@@ -829,8 +876,14 @@ export function InscricaoPage() {
             'Não foi possível enviar sua inscrição agora. Verifique a conexão e tente novamente.'
         );
       }
-      // Token consumido pelo submit: renova o desafio da etapa.
-      renovarOtpTurnstile();
+      // Token consumido pelo submit: renova o desafio da etapa em que a
+      // pessoa está (Revisão, quando o evento dispensa o código).
+      if (otpObrigatorio) {
+        renovarOtpTurnstile();
+      } else {
+        setRevToken('');
+        setRevResetKey((k) => k + 1);
+      }
     } finally {
       setBusy(false);
     }
@@ -846,6 +899,26 @@ export function InscricaoPage() {
           <p>
             Entendemos sua decisão. Sem o consentimento não podemos seguir com a inscrição, mas você
             pode voltar quando quiser.
+          </p>
+          <button className="wz-btn" onClick={() => navigate(`/evento/${evento.slug}`)}>
+            Voltar ao evento
+          </button>
+        </div>
+      </Shell>
+    );
+  }
+
+  // Regra de elegibilidade do evento: a mensagem é a que o sindicato escreveu
+  // na configuração; o texto genérico só aparece se o campo ficou em branco.
+  if (fase === 'ineligible') {
+    return (
+      <Shell evento={evento}>
+        <div className="wz-final">
+          <div className="wz-final-ico">🙏</div>
+          <h2>Não foi possível inscrever</h2>
+          <p className="wz-msg-sindicato">
+            {msgNaoElegivel ||
+              'Este CPF não atende às regras de participação deste evento. Procure o sindicato para verificar o seu cadastro.'}
           </p>
           <button className="wz-btn" onClick={() => navigate(`/evento/${evento.slug}`)}>
             Voltar ao evento
@@ -882,8 +955,10 @@ export function InscricaoPage() {
           {jaInscrito.protocolo && (
             <div className="wz-proto">Protocolo: <b>{jaInscrito.protocolo}</b></div>
           )}
-          {jaInscrito.dataInscricao && (
-            <p className="wz-status-line">Inscrição realizada em {jaInscrito.dataInscricao}.</p>
+          {(jaInscrito.dataHoraInscricao || jaInscrito.dataInscricao) && (
+            <p className="wz-status-line">
+              Inscrição realizada em {jaInscrito.dataHoraInscricao || jaInscrito.dataInscricao}.
+            </p>
           )}
           {jaInscrito.status && <p className="wz-status-line">Status: {jaInscrito.status}</p>}
           <button className="wz-btn" onClick={() => setFase('consulta')}>
@@ -916,19 +991,47 @@ export function InscricaoPage() {
     return (
       <Shell evento={evento}>
         <div className="wz-final">
-          <div className="wz-final-ico">{pendente || semEmail ? '📝' : '🎉'}</div>
-          <h2>{evento.titulo}</h2>
-          {result.protocolo && (
-            <div className="wz-proto">Protocolo: <b>{result.protocolo}</b></div>
-          )}
-          <p className="wz-status-line">{msg}</p>
+          <div className="wz-final-ico wz-no-print">{pendente || semEmail ? '📝' : '🎉'}</div>
+
+          {/* Bloco do comprovante: é o único conteúdo que vai para a impressão
+              (ver @media print no index.css), para a pessoa salvar em PDF. */}
+          <div id="wz-comprovante" className="wz-comprovante">
+            <h2>{evento.titulo}</h2>
+            {result.protocolo && (
+              <div className="wz-proto">Protocolo: <b>{result.protocolo}</b></div>
+            )}
+            <ul className="wz-comprovante-dados">
+              {form.nomeCompleto && <li><span>Nome</span><b>{form.nomeCompleto}</b></li>}
+              <li><span>CPF</span><b>{form.cpf}</b></li>
+              {result.status && <li><span>Situação</span><b>{result.status}</b></li>}
+              {emitidoEm && <li><span>Emitido em</span><b>{emitidoEm}</b></li>}
+            </ul>
+            <p className="wz-status-line">{msg}</p>
+          </div>
+
           {semEmail && pendente && (
-            <p className="wz-status-line">
+            <p className="wz-status-line wz-no-print">
               Sua inscrição também será conferida pelo sindicato, já que não foi possível enviar o
               código de verificação.
             </p>
           )}
-          <button className="wz-btn" onClick={() => navigate('/')}>
+
+          {/* Sem código de verificação não há comprovante no WhatsApp nem no
+              e-mail: a tela é o comprovante, e isso precisa ficar claro. */}
+          {!otpObrigatorio && (
+            <p className="wz-guarde wz-no-print">
+              Guarde este protocolo. Tire um print ou salve o PDF — não enviaremos cópia por
+              WhatsApp ou e-mail.
+            </p>
+          )}
+
+          <button className="wz-btn wz-no-print" onClick={() => window.print()}>
+            Salvar em PDF
+          </button>
+          <button
+            className="wz-btn-ghost wz-final-alt wz-no-print"
+            onClick={() => navigate('/')}
+          >
             Concluir
           </button>
         </div>
@@ -1346,10 +1449,25 @@ export function InscricaoPage() {
             )}
 
             <p className="wz-note">
-              {semEmail
+              {!otpObrigatorio
+                ? 'Confira os dados acima. Ao concluir, seu comprovante aparece na tela — guarde o protocolo.'
+                : semEmail
                 ? 'Sem e-mail não há como enviar o código. No próximo passo você conclui a inscrição, e o sindicato confere seus dados antes de confirmar.'
                 : 'No próximo passo enviamos um código para confirmar sua inscrição.'}
             </p>
+
+            {/* Sem etapa de Verificação, é aqui que o submit acontece: o
+                desafio do Turnstile precisa estar nesta tela. */}
+            {!otpObrigatorio && (
+              <>
+                <Turnstile
+                  onVerify={setRevToken}
+                  onExpire={() => setRevToken('')}
+                  resetKey={revResetKey}
+                />
+                {erroSubmit && <p className="wz-erro">{erroSubmit}</p>}
+              </>
+            )}
           </div>
         )}
 
@@ -1529,11 +1647,19 @@ export function InscricaoPage() {
             <button
               className="wz-btn"
               onClick={avancar}
-              disabled={busy || (step === S.CPF && !cpfToken && !cpfJaChecado)}
+              disabled={
+                busy ||
+                (step === S.CPF && !cpfToken && !cpfJaChecado) ||
+                (step === S.REVISAO && !otpObrigatorio && !revToken)
+              }
             >
               {busy ? 'Aguarde…' : (
                 <>
-                  {step === S.REVISAO ? 'Ir para a verificação' : 'Avançar'}{' '}
+                  {step === S.REVISAO
+                    ? otpObrigatorio
+                      ? 'Ir para a verificação'
+                      : 'Concluir inscrição'
+                    : 'Avançar'}{' '}
                   <span className="arr">→</span>
                 </>
               )}

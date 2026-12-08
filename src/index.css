@@ -349,6 +349,27 @@ footer{border-top:1px solid var(--line);padding:40px 0 34px;background:var(--bg-
 /* segunda ação da tela de desfecho (ex.: "Voltar ao evento" abaixo da principal) */
 .wz-final-alt{margin-top:10px}
 
+/* ---- comprovante da inscrição ----------------------------------------
+   O bloco #wz-comprovante é o único que vai para a impressão: o botão
+   "Salvar em PDF" chama window.print() e o diálogo do navegador oferece
+   salvar como PDF, sem nenhuma biblioteca no bundle. */
+.wz-comprovante{max-width:46ch;margin:0 auto}
+.wz-comprovante-dados{list-style:none;margin:14px auto;padding:14px;border-radius:12px;background:var(--brand-soft);text-align:left;max-width:38ch}
+.wz-comprovante-dados li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:14px}
+.wz-comprovante-dados li span{color:var(--muted)}
+.wz-comprovante-dados li b{text-align:right}
+.wz-guarde{max-width:46ch;margin:14px auto 0;padding:10px 12px;border-radius:12px;background:#FFF7E6;color:#7A4E00;font-size:13px;line-height:1.5}
+.wz-msg-sindicato{white-space:pre-line;text-align:left}
+
+@media print{
+  /* Esconde tudo e revela apenas o comprovante, no topo da folha. */
+  body *{visibility:hidden}
+  #wz-comprovante,#wz-comprovante *{visibility:visible}
+  #wz-comprovante{position:absolute;left:0;top:0;width:100%;max-width:none;padding:24px}
+  .wz-no-print{display:none !important}
+  .wz-comprovante-dados{background:transparent;border:1px solid #999}
+}
+
 /* subtítulo dentro da consulta, separando os dados das crianças */
 .wz-consulta-sub{margin-top:26px;margin-bottom:10px}
 

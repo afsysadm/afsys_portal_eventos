@@ -71,6 +71,11 @@ export async function checarCpf(
     empresa_afsys?: string | null;
     isento_holerite?: boolean | null;
     canais_otp?: unknown;
+    otp_obrigatorio?: boolean | null;
+    elegivel?: boolean | null;
+    mensagem?: string | null;
+    motivo?: string | null;
+    data_hora_inscricao?: string | null;
     error?: string;
   } = {};
   try {
@@ -105,12 +110,27 @@ export async function checarCpf(
   // Canais de OTP habilitados no evento.
   const canaisOtp = lerCanaisOtp(data.canais_otp);
 
+  // O evento exige código? Só o false explícito desliga a etapa; ausente —
+  // backend antigo — mantém a verificação como sempre.
+  const otpObrigatorio = data.otp_obrigatorio !== false;
+
+  // Elegibilidade: `elegivel === false` encerra aqui. O backend não devolve
+  // nome, contato nem nada do fluxo nesse caso — só a mensagem do sindicato.
+  if (data.elegivel === false) {
+    return {
+      found: false,
+      elegivel: false,
+      mensagemNaoElegivel: texto(data.mensagem),
+    };
+  }
+
   // Inscrição completa (INSCRITO) → bloqueia com a tela "já inscrito".
   if (data.ja_inscrito) {
     return {
       found: true,
       protocolo: data.protocolo,
       dataInscricao: data.data_inscricao ?? null,
+      dataHoraInscricao: data.data_hora_inscricao ?? null,
     };
   }
 
@@ -125,9 +145,11 @@ export async function checarCpf(
       id: data.id,
       protocolo: data.protocolo,
       dataInscricao: data.data_inscricao ?? null,
+      dataHoraInscricao: data.data_hora_inscricao ?? null,
       // Completar a pendência também passa pela etapa de verificação: os canais
-      // habilitados precisam vir junto.
+      // habilitados e a exigência do código precisam vir junto.
       canaisOtp,
+      otpObrigatorio,
     };
   }
 
@@ -141,6 +163,8 @@ export async function checarCpf(
     empresaAfsys,
     isentoHolerite,
     canaisOtp,
+    otpObrigatorio,
+    elegivel: true,
   };
 }
 
