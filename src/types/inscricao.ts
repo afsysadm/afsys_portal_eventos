@@ -171,6 +171,17 @@ export interface CpfCheckResult {
   // nunca vazio (cai em CANAIS_OTP_PADRAO) e só com canais conhecidos. O wizard
   // oferece exatamente estes — nem mais, nem menos.
   canaisOtp?: ContatoPreferido[];
+  // O evento exige código de verificação? `false` quando o sindicato marcou
+  // "Não exigir código de verificação": a etapa de Verificação sai do wizard e
+  // a Revisão conclui a inscrição. Ausente (backend antigo) => true.
+  otpObrigatorio?: boolean;
+  // Regra de elegibilidade do evento (sindicalizado e/ou grupo do Cadastro de
+  // Pessoas). `false` bloqueia a inscrição antes de qualquer coleta de dados:
+  // a resposta não traz nome nem contato, só a mensagem do sindicato.
+  elegivel?: boolean;
+  mensagemNaoElegivel?: string;
+  // Data e hora da inscrição existente, para quem volta com o mesmo CPF.
+  dataHoraInscricao?: string | null;
 }
 
 // ----- Verificação por código (OTP) -----

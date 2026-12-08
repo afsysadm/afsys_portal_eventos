@@ -60,6 +60,10 @@ export interface RascunhoInscricao {
   sindicalizado: boolean;
   isentoHolerite: boolean;
   canaisOtp: ContatoPreferido[];
+  // O evento exige o código de verificação? Entra no rascunho porque a etapa
+  // de Verificação é montada a partir dele: sem o valor, quem recarrega a
+  // página veria de volta uma etapa que o evento não pede.
+  otpObrigatorio: boolean;
   semEmail: boolean;
   completando: 'cnpj' | 'holerite' | null;
   pendProtocolo: string;
@@ -148,6 +152,9 @@ function validar(bruto: unknown, slug: string): RascunhoInscricao | null {
     sindicalizado: bruto.sindicalizado === true,
     isentoHolerite: bruto.isentoHolerite === true,
     canaisOtp: lerCanais(bruto.canaisOtp),
+    // Ausente (rascunho gravado por uma versão anterior) => exige, que era o
+    // comportamento daquela versão.
+    otpObrigatorio: bruto.otpObrigatorio !== false,
     semEmail: bruto.semEmail === true,
     completando,
     pendProtocolo: texto(bruto.pendProtocolo),
