@@ -26,14 +26,24 @@ export type StatusPortalMap = Record<string, string>;
 // Tempo máximo de espera pela API: passado isso, o portal segue liberado.
 const TIMEOUT_MS = 6000;
 
-let cache: Promise<StatusPortalMap> | null = null;
+let cache: Promise<PortalData> | null = null;
 
 interface EventoApi {
   slug?: string;
   status_portal?: string;
+  campos?: { ativos?: unknown } | null;
 }
 
-async function buscar(): Promise<StatusPortalMap> {
+// slug -> campos habilitados no evento (aba Campos). Usado para montar a régua
+// de etapas já na abertura da página, antes de a pessoa digitar o CPF.
+export type CamposPortalMap = Record<string, string[]>;
+
+interface PortalData {
+  status: StatusPortalMap;
+  campos: CamposPortalMap;
+}
+
+async function buscar(): Promise<PortalData> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
@@ -41,18 +51,24 @@ async function buscar(): Promise<StatusPortalMap> {
       signal: ctrl.signal,
     });
     const data: { ok?: boolean; eventos?: EventoApi[] } = await res.json();
-    if (!data.ok || !Array.isArray(data.eventos)) return {};
+    if (!data.ok || !Array.isArray(data.eventos)) return { status: {}, campos: {} };
 
-    const mapa: StatusPortalMap = {};
+    const status: StatusPortalMap = {};
+    const campos: CamposPortalMap = {};
     for (const ev of data.eventos) {
       if (ev && typeof ev.slug === 'string' && ev.slug) {
-        mapa[ev.slug] = String(ev.status_portal ?? '');
+        status[ev.slug] = String(ev.status_portal ?? '');
+        if (Array.isArray(ev.campos?.ativos)) {
+          campos[ev.slug] = (ev.campos!.ativos as unknown[]).filter(
+            (c): c is string => typeof c === 'string'
+          );
+        }
       }
     }
-    return mapa;
+    return { status, campos };
   } catch {
     // Sem rede, CORS, JSON inválido, timeout… → portal segue liberado.
-    return {};
+    return { status: {}, campos: {} };
   } finally {
     clearTimeout(timer);
   }
@@ -62,7 +78,15 @@ async function buscar(): Promise<StatusPortalMap> {
 // componentes (a promise é memorizada, inclusive enquanto está em voo).
 export function getStatusPortal(): Promise<StatusPortalMap> {
   if (!cache) cache = buscar();
-  return cache;
+  return cache.then((d) => d.status);
+}
+
+// Campos habilitados de um evento. `null` quando o backend não informa
+// (anterior à v1.7.0) ou quando a API não respondeu: o wizard pede tudo.
+export async function camposDoEvento(slug: string): Promise<string[] | null> {
+  if (!cache) cache = buscar();
+  const d = await cache;
+  return d.campos[slug] ?? null;
 }
 
 // Regra única de leitura do status: só `aberto` permite inscrição.
