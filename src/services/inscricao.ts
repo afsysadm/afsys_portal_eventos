@@ -72,6 +72,7 @@ export async function checarCpf(
     isento_holerite?: boolean | null;
     canais_otp?: unknown;
     otp_obrigatorio?: boolean | null;
+    campos?: { ativos?: unknown; obrigatorios?: unknown } | null;
     elegivel?: boolean | null;
     mensagem?: string | null;
     motivo?: string | null;
@@ -114,6 +115,12 @@ export async function checarCpf(
   // backend antigo — mantém a verificação como sempre.
   const otpObrigatorio = data.otp_obrigatorio !== false;
 
+  // Campos habilitados no evento. Lista ausente => backend anterior à v1.7.0:
+  // o wizard segue pedindo tudo, como antes.
+  const camposAtivos = Array.isArray(data.campos?.ativos)
+    ? (data.campos!.ativos as unknown[]).filter((c): c is string => typeof c === 'string')
+    : undefined;
+
   // Elegibilidade: `elegivel === false` encerra aqui. O backend não devolve
   // nome, contato nem nada do fluxo nesse caso — só a mensagem do sindicato.
   if (data.elegivel === false) {
@@ -150,6 +157,7 @@ export async function checarCpf(
       // habilitados e a exigência do código precisam vir junto.
       canaisOtp,
       otpObrigatorio,
+      camposAtivos,
     };
   }
 
@@ -164,6 +172,7 @@ export async function checarCpf(
     isentoHolerite,
     canaisOtp,
     otpObrigatorio,
+    camposAtivos,
     elegivel: true,
   };
 }

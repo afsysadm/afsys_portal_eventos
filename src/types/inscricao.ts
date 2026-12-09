@@ -182,6 +182,10 @@ export interface CpfCheckResult {
   mensagemNaoElegivel?: string;
   // Data e hora da inscrição existente, para quem volta com o mesmo CPF.
   dataHoraInscricao?: string | null;
+  // Campos habilitados na aba Campos do evento. O wizard é montado a partir
+  // daqui: campo desativado não vira pergunta nem etapa. Ausente (backend
+  // anterior à v1.7.0) => todos os campos são pedidos, como sempre foi.
+  camposAtivos?: string[];
 }
 
 // ----- Verificação por código (OTP) -----
