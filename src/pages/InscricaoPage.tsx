@@ -66,8 +66,13 @@ function montarEtapas(
   pedeCriancas: boolean,
   sindicalizado: boolean,
   isentoHolerite: boolean,
-  exigeOtp: boolean
+  exigeOtp: boolean,
+  camposAtivos: string[] | null
 ): { steps: string[]; S: Record<ChaveEtapa, number> } {
+  // Campo desativado na aba Campos do evento não vira pergunta — e a etapa
+  // inteira some quando nenhuma das suas perguntas é pedida. Lista nula =
+  // backend anterior à v1.7.0: pede tudo, como sempre foi.
+  const pede = (campo: string) => camposAtivos === null || camposAtivos.includes(campo);
   // A ordem desta lista É a ordem do wizard; os índices saem dela, em vez de
   // somas de deslocamento — assim uma etapa condicional a mais não desalinha as
   // outras.
@@ -78,10 +83,12 @@ function montarEtapas(
   ];
   if (pedeCriancas) etapas.push({ chave: 'CRIANCAS', rotulo: 'Crianças' });
   if (!sindicalizado) {
-    etapas.push({ chave: 'SINDICAL', rotulo: 'Contribuinte' });
-    etapas.push({ chave: 'EMPRESA', rotulo: 'Empresa' });
+    if (pede('quer_sindicalizar')) etapas.push({ chave: 'SINDICAL', rotulo: 'Contribuinte' });
+    if (pede('possui_cnpj')) etapas.push({ chave: 'EMPRESA', rotulo: 'Empresa' });
   }
-  if (!isentoHolerite) etapas.push({ chave: 'HOLERITE', rotulo: 'Holerite' });
+  if (!isentoHolerite && pede('possui_holerite')) {
+    etapas.push({ chave: 'HOLERITE', rotulo: 'Holerite' });
+  }
   etapas.push({ chave: 'REVISAO', rotulo: 'Revisão' });
   // Evento configurado sem código de verificação: a etapa não existe e a
   // Revisão é quem conclui a inscrição.
@@ -216,6 +223,11 @@ export function InscricaoPage() {
   // não) a etapa de Verificação. Até a checagem responder vale `true`, que é o
   // comportamento histórico.
   const [otpObrigatorio, setOtpObrigatorio] = useState(rascunho?.otpObrigatorio !== false);
+  // Campos habilitados no evento (aba Campos). Null = ainda não sabemos ou o
+  // backend não informa: o wizard pede tudo.
+  const [camposAtivos, setCamposAtivos] = useState<string[] | null>(
+    rascunho?.camposAtivos ?? null
+  );
   // Mensagem do sindicato para quem não se enquadra na regra de elegibilidade.
   const [msgNaoElegivel, setMsgNaoElegivel] = useState('');
   // Turnstile da Revisão: só existe quando o evento dispensa o código, porque
@@ -292,9 +304,12 @@ export function InscricaoPage() {
 
   const pedeCriancas = evento?.pedeCriancas === true;
   const { steps: STEPS, S } = useMemo(
-    () => montarEtapas(pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio),
-    [pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio]
+    () => montarEtapas(pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio, camposAtivos),
+    [pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio, camposAtivos]
   );
+
+  // Atalho local: o evento pede este campo?
+  const pedeCampo = (campo: string) => camposAtivos === null || camposAtivos.includes(campo);
 
   const semCnpj = form.temCnpj === 'Não';
 
@@ -361,6 +376,7 @@ export function InscricaoPage() {
       isentoHolerite,
       canaisOtp,
       otpObrigatorio,
+      camposAtivos,
       semEmail,
       completando,
       pendProtocolo,
@@ -504,7 +520,9 @@ export function InscricaoPage() {
     if (step === S.CPF) {
       if (!isValidCPF(form.cpf)) e.cpf = 'Informe um CPF válido.';
     } else if (step === S.DADOS) {
-      if (form.nomeCompleto.trim().length < 3) e.nomeCompleto = 'Informe seu nome completo.';
+      if (pedeCampo('nome_completo') && form.nomeCompleto.trim().length < 3) {
+        e.nomeCompleto = 'Informe seu nome completo.';
+      }
       // Obrigatório é o canal HABILITADO em que a pessoa vai receber o código;
       // o outro segue opcional, mas se preenchido precisa ter formato válido.
       // NÃO conferimos aqui contra a máscara do cadastro — divergência é tratada
@@ -528,7 +546,9 @@ export function InscricaoPage() {
       } else if (form.whatsapp.trim() !== '' && !isValidPhone(form.whatsapp)) {
         e.whatsapp = 'Informe um WhatsApp válido com DDD.';
       }
-      if (form.cidade.trim().length < 2) e.cidade = 'Informe sua cidade.';
+      if (pedeCampo('cidade') && form.cidade.trim().length < 2) {
+        e.cidade = 'Informe sua cidade.';
+      }
     } else if (step === S.CRIANCAS) {
       // Mesmas regras da edição pela consulta (types/inscricao.ts).
       Object.assign(e, validarCriancas(form.criancas));
@@ -588,6 +608,7 @@ export function InscricaoPage() {
           setPendProtocolo(r.protocolo || '');
           aplicarCanais(r.canaisOtp);
           setOtpObrigatorio(r.otpObrigatorio !== false);
+          setCamposAtivos(r.camposAtivos ?? null);
           setForm((f) => ({ ...f, lgpd: true }));
           setStep(r.pendencia === 'cnpj' ? S.EMPRESA : S.HOLERITE);
           window.scrollTo(0, 0);
@@ -595,6 +616,7 @@ export function InscricaoPage() {
         }
         setContatosMasc({ whatsapp: r.whatsappMasc || '', email: r.emailMasc || '' });
         setOtpObrigatorio(r.otpObrigatorio !== false);
+        setCamposAtivos(r.camposAtivos ?? null);
         // Canais habilitados no evento: com um só, ele já vira a preferência e
         // nenhuma escolha é apresentada daqui para a frente.
         aplicarCanais(r.canaisOtp);
@@ -1169,16 +1191,36 @@ export function InscricaoPage() {
             <p className="wz-lgpd">
               {semEmail
                 ? 'Confirme seus dados. Sem e-mail, sua inscrição será conferida pelo sindicato antes de ser confirmada.'
+                : !otpObrigatorio
+                ? 'Informe o contato para o sindicato falar com você sobre a inscrição.'
                 : 'Confirme o contato onde você quer receber o código de verificação.'}
             </p>
-            <TextField
-              label="Nome completo"
-              value={form.nomeCompleto}
-              onChange={(v) => set('nomeCompleto', v)}
-              placeholder="Seu nome completo"
-              error={errors.nomeCompleto}
-              autoFocus
-            />
+
+            {/* O nome só é pedido quando o evento pede. Caso contrário, o
+                cadastro do sindicato já tem o dado e a tela apenas confirma
+                quem é — abreviado, como o backend devolve. */}
+            {pedeCampo('nome_completo') ? (
+              <TextField
+                label="Nome completo"
+                value={form.nomeCompleto}
+                onChange={(v) => set('nomeCompleto', v)}
+                placeholder="Seu nome completo"
+                error={errors.nomeCompleto}
+                autoFocus
+              />
+            ) : (
+              nomeAfsys && (
+                <div className="wz-field">
+                  <span className="wz-label">Nome</span>
+                  <ul className="wz-review">
+                    <li>
+                      <span className="rk">Cadastro</span>
+                      <span className="rv">{nomeAfsys}</span>
+                    </li>
+                  </ul>
+                </div>
+              )
+            )}
 
             {/* Canais do cadastro, sempre mascarados. Só aparecem quando o
                 backend devolveu algum; sem nenhum, a pessoa informa do zero. */}
@@ -1206,13 +1248,18 @@ export function InscricaoPage() {
                 Com um só, não há escolha: a tela diz por onde o código vem. */}
             {escolheCanal ? (
               <ChoiceField
-                label="Onde você quer receber o código de verificação?"
+                label={
+                  otpObrigatorio
+                    ? 'Onde você quer receber o código de verificação?'
+                    : 'Qual o seu contato principal?'
+                }
                 options={['WhatsApp', 'E-mail']}
                 value={prefereEmail ? 'E-mail' : 'WhatsApp'}
                 onChange={(v) => set('contatoPreferido', v === 'E-mail' ? 'email' : 'whatsapp')}
               />
             ) : (
-              !semEmail && (
+              !semEmail &&
+              otpObrigatorio && (
                 <p className="wz-note">
                   {prefereEmail
                     ? 'Neste evento o código de verificação é enviado por e-mail.'
@@ -1255,13 +1302,15 @@ export function InscricaoPage() {
                 </button>
               ))}
 
-            <TextField
-              label="Cidade"
-              value={form.cidade}
-              onChange={(v) => set('cidade', v)}
-              placeholder="Sua cidade"
-              error={errors.cidade}
-            />
+            {pedeCampo('cidade') && (
+              <TextField
+                label="Cidade"
+                value={form.cidade}
+                onChange={(v) => set('cidade', v)}
+                placeholder="Sua cidade"
+                error={errors.cidade}
+              />
+            )}
           </div>
         )}
 
@@ -1412,7 +1461,7 @@ export function InscricaoPage() {
             ) : (
               <ul className="wz-review">
                 <Item k="CPF" v={form.cpf} />
-                <Item k="Nome" v={form.nomeCompleto} />
+                <Item k="Nome" v={pedeCampo('nome_completo') ? form.nomeCompleto : nomeAfsys} />
                 <Item k="WhatsApp" v={form.whatsapp} />
                 <Item k="E-mail" v={semEmail ? 'Não tenho e-mail' : form.email} />
                 {/* Com um único canal habilitado não houve preferência a exibir. */}
@@ -1422,7 +1471,7 @@ export function InscricaoPage() {
                     v={form.contatoPreferido === 'email' ? 'E-mail' : 'WhatsApp'}
                   />
                 )}
-                <Item k="Cidade" v={form.cidade} />
+                {pedeCampo('cidade') && <Item k="Cidade" v={form.cidade} />}
                 {pedeCriancas &&
                   form.criancas.map((c, i) => (
                     <Item
@@ -1431,15 +1480,21 @@ export function InscricaoPage() {
                       v={[c.nome, c.vinculo, c.faixaEtaria].filter(Boolean).join(' · ')}
                     />
                   ))}
-                {/* Pergunta não feita a quem já é sindicalizado. */}
-                {!sindicalizado && (
+                {/* Pergunta não feita a quem já é sindicalizado, nem quando o
+                    evento não pede o campo. */}
+                {!sindicalizado && pedeCampo('quer_sindicalizar') && (
                   <Item k="Quer se sindicalizar" v={form.querSindicalizar} />
                 )}
-                <Item k="Tem CNPJ" v={form.temCnpj} />
-                {form.temCnpj === 'Sim' && <Item k="CNPJ" v={form.cnpj} />}
-                {form.temCnpj === 'Sim' && <Item k="Empresa" v={form.empresaNome} />}
-                {/* Etapa não percorrida (sem CNPJ ou empresa isenta) não vira linha. */}
-                {!semCnpj && !isentoHolerite && (
+                {pedeCampo('possui_cnpj') && <Item k="Tem CNPJ" v={form.temCnpj} />}
+                {pedeCampo('possui_cnpj') && form.temCnpj === 'Sim' && (
+                  <Item k="CNPJ" v={form.cnpj} />
+                )}
+                {pedeCampo('possui_cnpj') && form.temCnpj === 'Sim' && (
+                  <Item k="Empresa" v={form.empresaNome} />
+                )}
+                {/* Etapa não percorrida (sem CNPJ, empresa isenta ou campo
+                    desativado no evento) não vira linha. */}
+                {!semCnpj && !isentoHolerite && pedeCampo('possui_holerite') && (
                   <Item k="Possui holerite" v={form.possuiHolerite} />
                 )}
                 {form.possuiHolerite === 'Sim' && (
