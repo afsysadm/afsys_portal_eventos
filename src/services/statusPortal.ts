@@ -32,15 +32,21 @@ interface EventoApi {
   slug?: string;
   status_portal?: string;
   campos?: { ativos?: unknown } | null;
+  otp_obrigatorio?: boolean | null;
 }
 
 // slug -> campos habilitados no evento (aba Campos). Usado para montar a régua
 // de etapas já na abertura da página, antes de a pessoa digitar o CPF.
 export type CamposPortalMap = Record<string, string[]>;
 
+// slug -> o evento exige código de verificação? Ausente = exige (backend
+// anterior à v1.7.1), que é o comportamento histórico.
+export type OtpPortalMap = Record<string, boolean>;
+
 interface PortalData {
   status: StatusPortalMap;
   campos: CamposPortalMap;
+  otp: OtpPortalMap;
 }
 
 async function buscar(): Promise<PortalData> {
@@ -51,10 +57,11 @@ async function buscar(): Promise<PortalData> {
       signal: ctrl.signal,
     });
     const data: { ok?: boolean; eventos?: EventoApi[] } = await res.json();
-    if (!data.ok || !Array.isArray(data.eventos)) return { status: {}, campos: {} };
+    if (!data.ok || !Array.isArray(data.eventos)) return { status: {}, campos: {}, otp: {} };
 
     const status: StatusPortalMap = {};
     const campos: CamposPortalMap = {};
+    const otp: OtpPortalMap = {};
     for (const ev of data.eventos) {
       if (ev && typeof ev.slug === 'string' && ev.slug) {
         status[ev.slug] = String(ev.status_portal ?? '');
@@ -63,12 +70,15 @@ async function buscar(): Promise<PortalData> {
             (c): c is string => typeof c === 'string'
           );
         }
+        if (typeof ev.otp_obrigatorio === 'boolean') {
+          otp[ev.slug] = ev.otp_obrigatorio;
+        }
       }
     }
-    return { status, campos };
+    return { status, campos, otp };
   } catch {
     // Sem rede, CORS, JSON inválido, timeout… → portal segue liberado.
-    return { status: {}, campos: {} };
+    return { status: {}, campos: {}, otp: {} };
   } finally {
     clearTimeout(timer);
   }
@@ -87,6 +97,14 @@ export async function camposDoEvento(slug: string): Promise<string[] | null> {
   if (!cache) cache = buscar();
   const d = await cache;
   return d.campos[slug] ?? null;
+}
+
+// O evento exige código de verificação? `null` quando o backend não informa:
+// o wizard mantém a etapa, como sempre foi.
+export async function otpDoEvento(slug: string): Promise<boolean | null> {
+  if (!cache) cache = buscar();
+  const d = await cache;
+  return slug in d.otp ? d.otp[slug] : null;
 }
 
 // Regra única de leitura do status: só `aberto` permite inscrição.

@@ -19,7 +19,7 @@ import {
   validarCriancas,
 } from '../types/inscricao';
 import { getEvento } from '../services/events';
-import { inscricoesAbertas, camposDoEvento } from '../services/statusPortal';
+import { inscricoesAbertas, camposDoEvento, otpDoEvento } from '../services/statusPortal';
 import { checarCpf, submitInscricao, enviarOtp, validarOtp } from '../services/inscricao';
 import {
   onlyDigits,
@@ -265,14 +265,18 @@ export function InscricaoPage() {
     // Os campos do evento entram já aqui: a régua de etapas aparece antes de
     // qualquer digitação, e mostrar etapas que o evento não pede confundiria
     // quem está começando a inscrição.
-    Promise.all([getEvento(slug), inscricoesAbertas(slug), camposDoEvento(slug)]).then(
-      ([ev, ok, campos]) => {
-        if (!ativo) return;
-        setEvento(ev);
-        setAberto(ok);
-        if (campos) setCamposAtivos(campos);
-      }
-    );
+    Promise.all([
+      getEvento(slug),
+      inscricoesAbertas(slug),
+      camposDoEvento(slug),
+      otpDoEvento(slug),
+    ]).then(([ev, ok, campos, exigeOtp]) => {
+      if (!ativo) return;
+      setEvento(ev);
+      setAberto(ok);
+      if (campos) setCamposAtivos(campos);
+      if (exigeOtp !== null) setOtpObrigatorio(exigeOtp);
+    });
     return () => {
       ativo = false;
     };
@@ -1029,7 +1033,10 @@ export function InscricaoPage() {
               <div className="wz-proto">Protocolo: <b>{result.protocolo}</b></div>
             )}
             <ul className="wz-comprovante-dados">
-              {form.nomeCompleto && <li><span>Nome</span><b>{form.nomeCompleto}</b></li>}
+              {/* Sem o campo de nome, vale o do cadastro (já mascarado). */}
+              {(form.nomeCompleto || nomeAfsys) && (
+                <li><span>Nome</span><b>{form.nomeCompleto || nomeAfsys}</b></li>
+              )}
               <li><span>CPF</span><b>{form.cpf}</b></li>
               {result.status && <li><span>Situação</span><b>{result.status}</b></li>}
               {emitidoEm && <li><span>Emitido em</span><b>{emitidoEm}</b></li>}
