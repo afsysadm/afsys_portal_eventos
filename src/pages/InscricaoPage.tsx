@@ -19,7 +19,7 @@ import {
   validarCriancas,
 } from '../types/inscricao';
 import { getEvento } from '../services/events';
-import { inscricoesAbertas } from '../services/statusPortal';
+import { inscricoesAbertas, camposDoEvento } from '../services/statusPortal';
 import { checarCpf, submitInscricao, enviarOtp, validarOtp } from '../services/inscricao';
 import {
   onlyDigits,
@@ -262,11 +262,17 @@ export function InscricaoPage() {
     window.scrollTo(0, 0);
     if (!slug) return;
     let ativo = true;
-    Promise.all([getEvento(slug), inscricoesAbertas(slug)]).then(([ev, ok]) => {
-      if (!ativo) return;
-      setEvento(ev);
-      setAberto(ok);
-    });
+    // Os campos do evento entram já aqui: a régua de etapas aparece antes de
+    // qualquer digitação, e mostrar etapas que o evento não pede confundiria
+    // quem está começando a inscrição.
+    Promise.all([getEvento(slug), inscricoesAbertas(slug), camposDoEvento(slug)]).then(
+      ([ev, ok, campos]) => {
+        if (!ativo) return;
+        setEvento(ev);
+        setAberto(ok);
+        if (campos) setCamposAtivos(campos);
+      }
+    );
     return () => {
       ativo = false;
     };
