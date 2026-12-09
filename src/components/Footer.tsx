@@ -39,7 +39,7 @@ export function Footer() {
             <h5>Contato</h5>
             <p>{contato.endereco}</p>
             <a href={`tel:${contato.telefone.replace(/[^\d+]/g, '')}`}>{contato.telefone}</a>
-            <a href={`mailto:${contato.email}`}>{contato.email}</a>
+            {contato.email && <a href={`mailto:${contato.email}`}>{contato.email}</a>}
             {contato.instagram && (
               <a href={igUrl} target="_blank" rel="noopener noreferrer">
                 Instagram {contato.instagram}

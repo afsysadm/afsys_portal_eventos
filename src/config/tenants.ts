@@ -24,7 +24,7 @@ export interface TenantConfig {
   contato: {
     endereco: string;
     telefone: string;
-    email: string;
+    email?: string;
     instagram?: string; // handle (@...) ou URL
     site?: string; // domínio ou URL
   };
@@ -77,23 +77,20 @@ export const TENANTS: Record<string, TenantConfig> = {
 
   stilasp: {
     slug: 'stilasp',
-    // PLACEHOLDER: confirmar nome curto, região e razão social com o cliente.
     nomeCurto: 'STILASP',
-    regiao: 'São Paulo e Região',
+    regiao: 'São Paulo · SP',
     nomeCompleto:
-      'Sindicato dos Trabalhadores na Indústria da Alimentação de São Paulo',
+      'Sindicato dos Trabalhadores nas Indústrias de Laticínios e Alimentação de São Paulo',
     logo: '/assets/logo-stilasp.webp',
     apiBase: 'https://stilasp.gestao.afsys.com.br',
-    // PLACEHOLDER: cores a extrair da logo do sindicato.
-    brand: '#1B4D9B',
-    brandDark: '#133A75',
-    brandSoft: '#E9F0FA',
+    // Vinho da logo do sindicato.
+    brand: '#5E1414',
+    brandDark: '#3F0D0D',
+    brandSoft: '#F7EDED',
     contato: {
-      // PLACEHOLDER: dados de contato a confirmar com o cliente.
-      endereco: 'Endereço do sindicato',
-      telefone: '(11) 0000-0000',
-      email: 'contato@stilasp.org.br',
-      site: 'stilasp.org.br',
+      endereco: 'Avenida Celso Garcia, 1588 — Brás, São Paulo/SP — CEP 03014-000',
+      telefone: '(11) 3019-3966',
+      site: 'www.stilasp.org.br',
     },
   },
 };

@@ -284,7 +284,7 @@ export function ConsultaInscricao({ evento, cpf, onSair }: Props) {
           </p>
           <ul className="wz-review">
             <Linha k="Telefone" v={tenant.contato.telefone} />
-            <Linha k="E-mail" v={tenant.contato.email} />
+            {tenant.contato.email && <Linha k="E-mail" v={tenant.contato.email} />}
             <Linha k="Endereço" v={tenant.contato.endereco} />
           </ul>
           <div className="wz-nav">
