@@ -119,10 +119,35 @@ export function resolveTenant(hint?: string): TenantConfig {
   return TENANTS[DEFAULT_TENANT];
 }
 
-// Injeta a cor da marca do tenant como CSS custom properties no :root.
+// Injeta a cor da marca do tenant como CSS custom properties no :root e
+// troca favicon e título da aba pela identidade do sindicato. O portal é
+// multi-tenant por hostname, então isso só pode ser resolvido em runtime:
+// o index.html é um só para todos.
 export function applyTenantTheme(t: TenantConfig): void {
   const root = document.documentElement;
   root.style.setProperty('--brand', t.brand);
   root.style.setProperty('--brand-dark', t.brandDark);
   root.style.setProperty('--brand-soft', t.brandSoft);
+
+  if (typeof document === 'undefined') return;
+
+  // Favicon: a própria logo do sindicato.
+  let icone = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!icone) {
+    icone = document.createElement('link');
+    icone.rel = 'icon';
+    document.head.appendChild(icone);
+  }
+  icone.href = t.logo;
+
+  // Mesma imagem para o atalho na tela inicial do celular.
+  let apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+  if (!apple) {
+    apple = document.createElement('link');
+    apple.rel = 'apple-touch-icon';
+    document.head.appendChild(apple);
+  }
+  apple.href = t.logo;
+
+  document.title = `${t.nomeCurto} · Inscrições`;
 }

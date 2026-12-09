@@ -19,9 +19,12 @@ export const EVENTOS: Evento[] = [
       'Sorteio das colônias de Bertioga, Caraguatatuba e Mongaguá para o Carnaval. Uma inscrição por CPF.',
     status: 'aberto',
     cor: 'magenta',
+    // O card mostra apenas o valor de cada meta, com um ícone ao lado. Duas
+    // datas seguidas sem rótulo não dizem qual é qual, então o rótulo entra
+    // no próprio texto.
     metas: [
-      { k: 'Inscrições', v: '14/12 a 21/01' },
-      { k: 'Pacote', v: '05 a 10/02/2027' },
+      { k: 'Inscrições', v: 'Inscrições: 14/12 a 21/01' },
+      { k: 'Pacote', v: 'Período de uso: 05 a 10/02/2027' },
       { k: 'Colônias', v: 'Bertioga, Caraguatatuba e Mongaguá' },
     ],
     goLabel: 'Inscrever-se',
