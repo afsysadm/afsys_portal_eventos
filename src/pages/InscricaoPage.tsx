@@ -19,7 +19,13 @@ import {
   validarCriancas,
 } from '../types/inscricao';
 import { getEvento } from '../services/events';
-import { inscricoesAbertas, camposDoEvento, otpDoEvento } from '../services/statusPortal';
+import {
+  inscricoesAbertas,
+  camposDoEvento,
+  otpDoEvento,
+  opcaoDoEvento,
+} from '../services/statusPortal';
+import type { OpcaoEvento } from '../services/statusPortal';
 import { checarCpf, submitInscricao, enviarOtp, validarOtp } from '../services/inscricao';
 import {
   onlyDigits,
@@ -67,7 +73,8 @@ function montarEtapas(
   sindicalizado: boolean,
   isentoHolerite: boolean,
   exigeOtp: boolean,
-  camposAtivos: string[] | null
+  camposAtivos: string[] | null,
+  opcaoEvento: OpcaoEvento | null
 ): { steps: string[]; S: Record<ChaveEtapa, number> } {
   // Campo desativado na aba Campos do evento não vira pergunta — e a etapa
   // inteira some quando nenhuma das suas perguntas é pedida. Lista nula =
@@ -89,6 +96,10 @@ function montarEtapas(
   if (!isentoHolerite && pede('possui_holerite')) {
     etapas.push({ chave: 'HOLERITE', rotulo: 'Holerite' });
   }
+  // Escolha única do evento: entra logo antes da Revisão, para a pessoa já ver
+  // a opção marcada junto do resto dos dados. Evento sem opções cadastradas não
+  // ganha etapa nenhuma.
+  if (opcaoEvento) etapas.push({ chave: 'ESCOLHA', rotulo: opcaoEvento.label });
   etapas.push({ chave: 'REVISAO', rotulo: 'Revisão' });
   // Evento configurado sem código de verificação: a etapa não existe e a
   // Revisão é quem conclui a inscrição.
@@ -104,6 +115,7 @@ function montarEtapas(
     SINDICAL: -1,
     EMPRESA: -1,
     HOLERITE: -1,
+    ESCOLHA: -1,
     REVISAO: -1,
     OTP: -1,
   };
@@ -225,6 +237,9 @@ export function InscricaoPage() {
   const [otpObrigatorio, setOtpObrigatorio] = useState(rascunho?.otpObrigatorio !== false);
   // Campos habilitados no evento (aba Campos). Null = ainda não sabemos ou o
   // backend não informa: o wizard pede tudo.
+  const [opcaoEvento, setOpcaoEvento] = useState<OpcaoEvento | null>(
+    rascunho?.opcaoEvento ?? null
+  );
   const [camposAtivos, setCamposAtivos] = useState<string[] | null>(
     rascunho?.camposAtivos ?? null
   );
@@ -270,12 +285,14 @@ export function InscricaoPage() {
       inscricoesAbertas(slug),
       camposDoEvento(slug),
       otpDoEvento(slug),
-    ]).then(([ev, ok, campos, exigeOtp]) => {
+      opcaoDoEvento(slug),
+    ]).then(([ev, ok, campos, exigeOtp, opcao]) => {
       if (!ativo) return;
       setEvento(ev);
       setAberto(ok);
       if (campos) setCamposAtivos(campos);
       if (exigeOtp !== null) setOtpObrigatorio(exigeOtp);
+      setOpcaoEvento(opcao);
     });
     return () => {
       ativo = false;
@@ -314,8 +331,16 @@ export function InscricaoPage() {
 
   const pedeCriancas = evento?.pedeCriancas === true;
   const { steps: STEPS, S } = useMemo(
-    () => montarEtapas(pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio, camposAtivos),
-    [pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio, camposAtivos]
+    () =>
+      montarEtapas(
+        pedeCriancas,
+        sindicalizado,
+        isentoHolerite,
+        otpObrigatorio,
+        camposAtivos,
+        opcaoEvento
+      ),
+    [pedeCriancas, sindicalizado, isentoHolerite, otpObrigatorio, camposAtivos, opcaoEvento]
   );
 
   // Atalho local: o evento pede este campo?
@@ -387,6 +412,7 @@ export function InscricaoPage() {
       canaisOtp,
       otpObrigatorio,
       camposAtivos,
+      opcaoEvento,
       semEmail,
       completando,
       pendProtocolo,
@@ -574,6 +600,12 @@ export function InscricaoPage() {
       // Só a escolha Sim/Não é obrigatória. Responder "Sim" sem anexar NÃO
       // bloqueia o envio — o backend grava como PENDENTE HOLERITE.
       if (!form.possuiHolerite) e.possuiHolerite = 'Selecione uma opção.';
+    } else if (step === S.ESCOLHA) {
+      // A obrigatoriedade vem do evento (aba Campos). Quando é opcional, seguir
+      // sem marcar nada é válido.
+      if (opcaoEvento?.obrigatorio && !form.opcaoEscolhida) {
+        e.opcaoEscolhida = 'Selecione uma opção.';
+      }
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -1038,6 +1070,9 @@ export function InscricaoPage() {
                 <li><span>Nome</span><b>{form.nomeCompleto || nomeAfsys}</b></li>
               )}
               <li><span>CPF</span><b>{form.cpf}</b></li>
+              {opcaoEvento && form.opcaoEscolhida && (
+                <li><span>{opcaoEvento.label}</span><b>{form.opcaoEscolhida}</b></li>
+              )}
               {result.status && <li><span>Situação</span><b>{result.status}</b></li>}
               {emitidoEm && <li><span>Emitido em</span><b>{emitidoEm}</b></li>}
             </ul>
@@ -1447,6 +1482,22 @@ export function InscricaoPage() {
           </div>
         )}
 
+        {step === S.ESCOLHA && opcaoEvento && (
+          <div className="wz-step-body">
+            <h3 className="wz-step-title">{opcaoEvento.label}</h3>
+            <p className="wz-note">
+              Você pode escolher uma. A escolha é definitiva.
+            </p>
+            <ChoiceField
+              label={opcaoEvento.label}
+              options={opcaoEvento.itens}
+              value={form.opcaoEscolhida}
+              onChange={(v) => set('opcaoEscolhida', v)}
+              error={errors.opcaoEscolhida}
+            />
+          </div>
+        )}
+
         {step === S.REVISAO && (
           <div className="wz-step-body">
             <h3 className="wz-step-title">Revisão</h3>
@@ -1512,6 +1563,9 @@ export function InscricaoPage() {
                 )}
                 {form.possuiHolerite === 'Sim' && (
                   <Item k="Holerite" v={form.holeriteNome || 'Não anexado (ficará pendente)'} />
+                )}
+                {opcaoEvento && form.opcaoEscolhida && (
+                  <Item k={opcaoEvento.label} v={form.opcaoEscolhida} />
                 )}
               </ul>
             )}

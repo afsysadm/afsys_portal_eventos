@@ -437,6 +437,9 @@ function montarCampos(form: InscricaoForm): Record<string, string> {
     CONTATO_PREFERIDO: form.contatoPreferido,
     POSSUI_HOLERITE: form.possuiHolerite || '',
     ENVIO_HOLERITE: form.holeriteNome || '',
+    // Escolha única do evento. Vazio nos eventos que não têm a pergunta — o
+    // backend ignora o campo nesse caso.
+    OPCAO_ESCOLHIDA: form.opcaoEscolhida || '',
     STATUS: calcularStatus(form),
     PROTOCOLO: '', // gerado no servidor; enviamos vazio
   };

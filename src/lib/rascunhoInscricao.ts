@@ -67,6 +67,8 @@ export interface RascunhoInscricao {
   // Campos habilitados no evento; entram no rascunho pelo mesmo motivo do
   // otpObrigatorio — as etapas do wizard são montadas a partir deles.
   camposAtivos: string[] | null;
+  // Mesma razão do otpObrigatorio: a etapa da escolha é montada a partir dele.
+  opcaoEvento: { label: string; itens: string[]; obrigatorio: boolean } | null;
   semEmail: boolean;
   completando: 'cnpj' | 'holerite' | null;
   pendProtocolo: string;
@@ -158,6 +160,20 @@ function validar(bruto: unknown, slug: string): RascunhoInscricao | null {
     // Ausente (rascunho gravado por uma versão anterior) => exige, que era o
     // comportamento daquela versão.
     otpObrigatorio: bruto.otpObrigatorio !== false,
+    opcaoEvento: (() => {
+      const o = bruto.opcaoEvento as
+        | { label?: unknown; itens?: unknown; obrigatorio?: unknown }
+        | null
+        | undefined;
+      if (!o || !Array.isArray(o.itens)) return null;
+      const itens = (o.itens as unknown[]).filter((i): i is string => typeof i === 'string');
+      if (itens.length === 0) return null;
+      return {
+        label: typeof o.label === 'string' && o.label ? o.label : 'Escolha',
+        itens,
+        obrigatorio: o.obrigatorio !== false,
+      };
+    })(),
     camposAtivos: Array.isArray(bruto.camposAtivos)
       ? (bruto.camposAtivos as unknown[]).filter((c): c is string => typeof c === 'string')
       : null,

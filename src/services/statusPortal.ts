@@ -33,7 +33,19 @@ interface EventoApi {
   status_portal?: string;
   campos?: { ativos?: unknown } | null;
   otp_obrigatorio?: boolean | null;
+  opcao?: { label?: unknown; itens?: unknown; obrigatorio?: unknown } | null;
 }
+
+// Pergunta de escolha única do evento (colônia, turno, unidade...). O backend
+// manda `opcao: null` quando o evento não tem opções cadastradas.
+export interface OpcaoEvento {
+  label: string;
+  itens: string[];
+  obrigatorio: boolean;
+}
+
+// slug -> escolha única do evento, quando houver.
+export type OpcaoPortalMap = Record<string, OpcaoEvento>;
 
 // slug -> campos habilitados no evento (aba Campos). Usado para montar a régua
 // de etapas já na abertura da página, antes de a pessoa digitar o CPF.
@@ -47,6 +59,7 @@ interface PortalData {
   status: StatusPortalMap;
   campos: CamposPortalMap;
   otp: OtpPortalMap;
+  opcao: OpcaoPortalMap;
 }
 
 async function buscar(): Promise<PortalData> {
@@ -57,11 +70,14 @@ async function buscar(): Promise<PortalData> {
       signal: ctrl.signal,
     });
     const data: { ok?: boolean; eventos?: EventoApi[] } = await res.json();
-    if (!data.ok || !Array.isArray(data.eventos)) return { status: {}, campos: {}, otp: {} };
+    if (!data.ok || !Array.isArray(data.eventos)) {
+      return { status: {}, campos: {}, otp: {}, opcao: {} };
+    }
 
     const status: StatusPortalMap = {};
     const campos: CamposPortalMap = {};
     const otp: OtpPortalMap = {};
+    const opcao: OpcaoPortalMap = {};
     for (const ev of data.eventos) {
       if (ev && typeof ev.slug === 'string' && ev.slug) {
         status[ev.slug] = String(ev.status_portal ?? '');
@@ -73,12 +89,27 @@ async function buscar(): Promise<PortalData> {
         if (typeof ev.otp_obrigatorio === 'boolean') {
           otp[ev.slug] = ev.otp_obrigatorio;
         }
+        // Só vira pergunta quando vêm opções de verdade; qualquer coisa fora
+        // do formato esperado é ignorada e o evento segue sem a etapa.
+        const op = ev.opcao;
+        if (op && Array.isArray(op.itens)) {
+          const itens = (op.itens as unknown[]).filter(
+            (i): i is string => typeof i === 'string' && i.trim() !== ''
+          );
+          if (itens.length > 0) {
+            opcao[ev.slug] = {
+              label: typeof op.label === 'string' && op.label ? op.label : 'Escolha',
+              itens,
+              obrigatorio: op.obrigatorio !== false,
+            };
+          }
+        }
       }
     }
-    return { status, campos, otp };
+    return { status, campos, otp, opcao };
   } catch {
     // Sem rede, CORS, JSON inválido, timeout… → portal segue liberado.
-    return { status: {}, campos: {}, otp: {} };
+    return { status: {}, campos: {}, otp: {}, opcao: {} };
   } finally {
     clearTimeout(timer);
   }
@@ -105,6 +136,14 @@ export async function otpDoEvento(slug: string): Promise<boolean | null> {
   if (!cache) cache = buscar();
   const d = await cache;
   return slug in d.otp ? d.otp[slug] : null;
+}
+
+// Escolha única do evento. `null` quando o evento não tem a pergunta (ou
+// quando a API não respondeu): o wizard simplesmente não mostra a etapa.
+export async function opcaoDoEvento(slug: string): Promise<OpcaoEvento | null> {
+  if (!cache) cache = buscar();
+  const d = await cache;
+  return d.opcao[slug] ?? null;
 }
 
 // Regra única de leitura do status: só `aberto` permite inscrição.
