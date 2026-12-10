@@ -1494,6 +1494,8 @@ export function InscricaoPage() {
               value={form.opcaoEscolhida}
               onChange={(v) => set('opcaoEscolhida', v)}
               error={errors.opcaoEscolhida}
+              empilhado
+              rotuloOculto
             />
           </div>
         )}
