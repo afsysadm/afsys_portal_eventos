@@ -28,6 +28,7 @@ export type ChaveEtapa =
   | 'SINDICAL'
   | 'EMPRESA'
   | 'HOLERITE'
+  | 'ESCOLHA'
   | 'REVISAO'
   | 'OTP';
 
@@ -39,6 +40,7 @@ export const CHAVES_ETAPA: ChaveEtapa[] = [
   'SINDICAL',
   'EMPRESA',
   'HOLERITE',
+  'ESCOLHA',
   'REVISAO',
   'OTP',
 ];
@@ -112,6 +114,10 @@ export interface InscricaoForm {
   possuiHolerite: SimNao | '';
   holeriteArquivo: File | null;
   holeriteNome: string;      // nome do arquivo (exibição/mock)
+  // Escolha única do evento (colônia, turno, unidade...). String vazia = ainda
+  // não escolheu. O valor enviado é o texto da opção, conferido no backend
+  // contra a lista cadastrada no evento.
+  opcaoEscolhida: string;
 }
 
 export function novoForm(): InscricaoForm {
@@ -134,6 +140,7 @@ export function novoForm(): InscricaoForm {
     possuiHolerite: '',
     holeriteArquivo: null,
     holeriteNome: '',
+    opcaoEscolhida: '',
   };
 }
 
