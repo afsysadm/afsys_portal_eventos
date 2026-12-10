@@ -44,14 +44,27 @@ interface ChoiceFieldProps {
   value: string;
   onChange: (v: string) => void;
   error?: string;
+  // Uma opção por linha. Para listas com rótulos longos (nomes de lugares,
+  // por exemplo), onde o lado a lado espreme o texto.
+  empilhado?: boolean;
+  // Oculta o rótulo quando o título da etapa já diz a mesma coisa.
+  rotuloOculto?: boolean;
 }
 
 // Botões grandes (cards) — bom para toque no celular.
-export function ChoiceField({ label, options, value, onChange, error }: ChoiceFieldProps) {
+export function ChoiceField({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+  empilhado,
+  rotuloOculto,
+}: ChoiceFieldProps) {
   return (
     <div className="wz-field">
-      <span className="wz-label">{label}</span>
-      <div className="wz-choices">
+      {!rotuloOculto && <span className="wz-label">{label}</span>}
+      <div className={'wz-choices' + (empilhado ? ' wz-choices-col' : '')}>
         {options.map((opt) => (
           <button
             key={opt}

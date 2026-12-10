@@ -281,6 +281,8 @@ footer{border-top:1px solid var(--line);padding:40px 0 34px;background:var(--bg-
 /* escolhas (Sim/Não) */
 .wz-choices{display:flex;gap:10px;flex-wrap:wrap}
 .wz-choice{flex:1;min-width:120px;background:var(--surface);border:1.5px solid var(--line);color:var(--ink);font-family:var(--ui);font-size:15px;font-weight:600;min-height:48px;padding:0 14px;border-radius:11px;cursor:pointer;transition:.16s}
+.wz-choices-col{flex-direction:column;flex-wrap:nowrap}
+.wz-choices-col .wz-choice{flex:none;width:100%;text-align:left;display:flex;align-items:center}
 .wz-choice:hover{border-color:var(--brand)}
 .wz-choice.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-dark);box-shadow:0 0 0 3px rgba(10,95,212,.1)}
 .wz-choice.on-cta{background:var(--brand);color:#fff;border-color:transparent;font-weight:700}
